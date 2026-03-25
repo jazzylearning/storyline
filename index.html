@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Storyline Organizer</title>
+<style>
+  /* ───────── RESET & BASE ───────── */
+  *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:#0f1117;color:#e0e0e0}
+
+  /* ───────── TOOLBAR ───────── */
+  #toolbar{
+    position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;
+    display:flex;align-items:center;gap:12px;padding:0 20px;
+    background:linear-gradient(135deg,#1a1d2e 0%,#252840 100%);
+    border-bottom:1px solid rgba(255,255,255,.08);
+    box-shadow:0 2px 20px rgba(0,0,0,.4);
+  }
+  #toolbar .logo{font-size:20px;font-weight:700;letter-spacing:-.5px;
+    background:linear-gradient(135deg,#6c63ff,#48cfad);-webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;margin-right:12px;white-space:nowrap}
+  .tb-sep{width:1px;height:28px;background:rgba(255,255,255,.1);margin:0 4px}
+
+  .tb-btn{
+    display:inline-flex;align-items:center;gap:6px;padding:7px 14px;
+    border:1px solid rgba(255,255,255,.12);border-radius:8px;
+    background:rgba(255,255,255,.06);color:#ccc;font-size:13px;
+    cursor:pointer;transition:all .2s;white-space:nowrap;
+  }
+  .tb-btn:hover{background:rgba(108,99,255,.25);border-color:rgba(108,99,255,.4);color:#fff}
+  .tb-btn.primary{background:linear-gradient(135deg,#6c63ff,#5a54e0);border-color:#6c63ff;color:#fff}
+  .tb-btn.primary:hover{filter:brightness(1.15)}
+  .tb-btn.danger:hover{background:rgba(255,71,87,.25);border-color:rgba(255,71,87,.5);color:#ff4757}
+  .tb-btn svg{width:16px;height:16px;fill:currentColor}
+
+  #toolbar .spacer{flex:1}
+
+  /* colour swatches */
+  .color-picker-row{display:flex;gap:5px;align-items:center}
+  .color-swatch{
+    width:22px;height:22px;border-radius:50%;cursor:pointer;
+    border:2px solid transparent;transition:all .2s;
+  }
+  .color-swatch:hover,.color-swatch.active{border-color:#fff;transform:scale(1.2)}
+
+  /* zoom indicator */
+  #zoomLabel{font-size:12px;color:#888;min-width:44px;text-align:center}
+
+  /* ───────── CANVAS AREA ───────── */
+  #canvasWrap{
+    position:fixed;top:56px;left:0;right:0;bottom:0;overflow:hidden;
+    background:#0f1117;cursor:grab;
+  }
+  #canvasWrap.grabbing{cursor:grabbing}
+  #canvas{
+    position:absolute;top:0;left:0;width:10000px;height:10000px;
+    transform-origin:0 0;
+  }
+
+  /* grid dots */
+  #gridBg{
+    position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;
+    background-image:radial-gradient(circle,rgba(255,255,255,.06) 1px,transparent 1px);
+    background-size:30px 30px;
+  }
+
+  /* SVG connections layer */
+  #svgLayer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+  #svgLayer line{pointer-events:stroke}
+  .conn-line{stroke:rgba(108,99,255,.55);stroke-width:2.5;stroke-linecap:round;cursor:pointer;pointer-events:stroke;transition:stroke .2s}
+  .conn-line:hover{stroke:#ff6b81;stroke-width:3.5}
+  .conn-arrow{fill:rgba(108,99,255,.55);pointer-events:none}
+
+  /* ───────── STORYCARD ───────── */
+  .storycard{
+    position:absolute;width:220px;height:160px;z-index:10;
+    perspective:800px;cursor:grab;
+    filter:drop-shadow(0 4px 16px rgba(0,0,0,.45));
+    transition:filter .2s;
+  }
+  .storycard:hover{filter:drop-shadow(0 6px 24px rgba(108,99,255,.35));z-index:50}
+  .storycard.dragging{cursor:grabbing;z-index:999;filter:drop-shadow(0 12px 32px rgba(0,0,0,.6))}
+  .storycard.selected{outline:2px solid #6c63ff;outline-offset:3px;border-radius:14px}
+
+  .card-inner{
+    width:100%;height:100%;position:relative;
+    transform-style:preserve-3d;transition:transform .5s cubic-bezier(.4,.0,.2,1);
+  }
+  .storycard.flipped .card-inner{transform:rotateY(180deg)}
+
+  .card-face{
+    position:absolute;width:100%;height:100%;border-radius:12px;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+
+  /* front */
+  .card-front{
+    background:linear-gradient(145deg,#1e2235,#262b44);
+    border:1px solid rgba(255,255,255,.08);
+  }
+  .card-front .card-header{
+    padding:10px 12px 6px;font-size:11px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.8px;opacity:.5;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .card-front .card-title{
+    flex:1;padding:4px 12px 12px;font-size:15px;font-weight:600;line-height:1.4;
+    color:#f0f0f0;overflow-y:auto;outline:none;word-wrap:break-word;
+  }
+  .card-front .card-title:empty::before{
+    content:attr(data-placeholder);color:rgba(255,255,255,.25);font-weight:400;
+  }
+  .card-front .card-color-bar{height:4px;border-radius:0 0 12px 12px}
+
+  /* back */
+  .card-back{
+    transform:rotateY(180deg);
+    background:linear-gradient(145deg,#262b44,#1e2235);
+    border:1px solid rgba(255,255,255,.08);
+  }
+  .card-back .card-header{
+    padding:10px 12px 6px;font-size:11px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.8px;opacity:.5;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .card-back .card-notes{
+    flex:1;padding:4px 12px 12px;font-size:13px;line-height:1.55;
+    color:#c8c8d0;overflow-y:auto;outline:none;word-wrap:break-word;
+  }
+  .card-back .card-notes:empty::before{
+    content:attr(data-placeholder);color:rgba(255,255,255,.2);
+  }
+  .card-back .card-color-bar{height:4px;border-radius:0 0 12px 12px}
+
+  /* connector anchors */
+  .conn-anchor{
+    position:absolute;width:14px;height:14px;border-radius:50%;
+    background:#6c63ff;border:2px solid #1e2235;
+    opacity:0;transition:opacity .2s, transform .2s;
+    cursor:crosshair;z-index:20;
+  }
+  .storycard:hover .conn-anchor,.storycard.selected .conn-anchor{opacity:1}
+  .conn-anchor:hover{transform:scale(1.4);background:#48cfad}
+  .conn-anchor.top{top:-7px;left:50%;margin-left:-7px}
+  .conn-anchor.bottom{bottom:-7px;left:50%;margin-left:-7px}
+  .conn-anchor.left{left:-7px;top:50%;margin-top:-7px}
+  .conn-anchor.right{right:-7px;top:50%;margin-top:-7px}
+
+  /* card index badge */
+  .card-index{
+    position:absolute;top:-8px;left:-8px;width:24px;height:24px;
+    border-radius:50%;background:#6c63ff;color:#fff;font-size:11px;
+    font-weight:700;display:flex;align-items:center;justify-content:center;
+    z-index:25;border:2px solid #1e2235;opacity:.85;
+  }
+
+  /* delete button on card */
+  .card-del{
+    width:20px;height:20px;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;cursor:pointer;opacity:.4;transition:all .2s;
+    font-size:14px;line-height:1;color:#ff4757;
+  }
+  .card-del:hover{opacity:1;background:rgba(255,71,87,.15)}
+
+  /* resize handle */
+  .resize-handle{
+    position:absolute;bottom:2px;right:2px;width:16px;height:16px;
+    cursor:nwse-resize;z-index:20;opacity:.3;transition:opacity .2s;
+  }
+  .resize-handle:hover{opacity:.8}
+  .resize-handle::after{
+    content:'';position:absolute;bottom:3px;right:3px;
+    width:8px;height:8px;border-right:2px solid rgba(255,255,255,.4);
+    border-bottom:2px solid rgba(255,255,255,.4);
+  }
+
+  /* ───────── TEMP CONNECTION LINE ───────── */
+  #tempLine{stroke:#48cfad;stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+
+  /* ───────── MINIMAP ───────── */
+  #minimap{
+    position:fixed;bottom:16px;right:16px;width:180px;height:120px;
+    background:rgba(20,22,34,.9);border:1px solid rgba(255,255,255,.1);
+    border-radius:10px;z-index:900;overflow:hidden;cursor:pointer;
+  }
+  #minimapCanvas{width:100%;height:100%}
+  #minimapViewport{
+    position:absolute;border:1.5px solid #6c63ff;border-radius:2px;
+    background:rgba(108,99,255,.08);pointer-events:none;
+  }
+
+  /* ───────── CONTEXT MENU ───────── */
+  #contextMenu{
+    position:fixed;z-index:2000;min-width:180px;
+    background:#1e2235;border:1px solid rgba(255,255,255,.1);
+    border-radius:10px;padding:6px 0;display:none;
+    box-shadow:0 8px 30px rgba(0,0,0,.5);
+  }
+  .ctx-item{
+    padding:8px 16px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;
+    transition:background .15s;
+  }
+  .ctx-item:hover{background:rgba(108,99,255,.15)}
+  .ctx-sep{height:1px;background:rgba(255,255,255,.06);margin:4px 0}
+
+  /* ───────── HELP MODAL ───────── */
+  .modal-overlay{
+    position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.6);
+    display:none;align-items:center;justify-content:center;
+  }
+  .modal-overlay.show{display:flex}
+  .modal-box{
+    background:#1e2235;border:1px solid rgba(255,255,255,.1);
+    border-radius:16px;padding:32px;max-width:520px;width:90%;
+    max-height:80vh;overflow-y:auto;
+  }
+  .modal-box h2{margin-bottom:16px;font-size:20px;
+    background:linear-gradient(135deg,#6c63ff,#48cfad);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .modal-box p,.modal-box li{font-size:14px;line-height:1.7;color:#aaa}
+  .modal-box ul{padding-left:20px;margin:8px 0 16px}
+  .modal-box kbd{
+    display:inline-block;padding:2px 7px;border-radius:4px;font-size:12px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+    font-family:monospace;color:#ccc;
+  }
+  .modal-close{
+    margin-top:20px;padding:8px 20px;border:none;border-radius:8px;
+    background:#6c63ff;color:#fff;font-size:14px;cursor:pointer;
+  }
+
+  /* ───────── TOAST ───────── */
+  #toast{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);
+    padding:10px 24px;border-radius:10px;font-size:13px;
+    background:rgba(30,34,53,.95);border:1px solid rgba(108,99,255,.3);
+    color:#ddd;z-index:5000;pointer-events:none;opacity:0;
+    transition:all .35s cubic-bezier(.4,0,.2,1);
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* scrollbar */
+  ::-webkit-scrollbar{width:5px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:4px}
+</style>
+</head>
+<body>
+
+<!-- ─── TOOLBAR ─── -->
+<div id="toolbar">
+  <div class="logo">✦ Storyline Organizer</div>
+  <div class="tb-sep"></div>
+  <button class="tb-btn primary" onclick="addCard()" title="Add Storycard (N)">
+    <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+    New Card
+  </button>
+  <button class="tb-btn" onclick="connectMode()" id="btnConnect" title="Connect cards (C)">
+    <svg viewBox="0 0 24 24"><path d="M16 6l-1.41 1.41L16.17 9H4v2h12.17l-1.58 1.59L16 14l4-4-4-4z"/></svg>
+    Connect
+  </button>
+  <button class="tb-btn danger" onclick="deleteSelected()" title="Delete selected (Del)">
+    <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+    Delete
+  </button>
+  <div class="tb-sep"></div>
+  <span style="font-size:12px;color:#666;margin-right:4px">Color:</span>
+  <div class="color-picker-row" id="colorPicker"></div>
+  <div class="spacer"></div>
+  <button class="tb-btn" onclick="zoomBy(-.15)" title="Zoom Out (-)">
+    <svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg>
+  </button>
+  <span id="zoomLabel">100%</span>
+  <button class="tb-btn" onclick="zoomBy(.15)" title="Zoom In (+)">
+    <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+  </button>
+  <button class="tb-btn" onclick="resetView()" title="Reset View (Home)">⌂</button>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="saveProject()" title="Save (Ctrl+S)">💾 Save</button>
+  <button class="tb-btn" onclick="loadProject()" title="Load (Ctrl+O)">📂 Load</button>
+  <button class="tb-btn" onclick="exportJSON()" title="Export JSON">↗ Export</button>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="showHelp()">? Help</button>
+</div>
+
+<!-- ─── CANVAS ─── -->
+<div id="canvasWrap">
+  <div id="canvas">
+    <div id="gridBg"></div>
+    <svg id="svgLayer" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrowHead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" class="conn-arrow"/>
+        </marker>
+      </defs>
+      <line id="tempLine" x1="0" y1="0" x2="0" y2="0" style="display:none"/>
+    </svg>
+  </div>
+</div>
+
+<!-- ─── MINIMAP ─── -->
+<div id="minimap">
+  <canvas id="minimapCanvas"></canvas>
+  <div id="minimapViewport"></div>
+</div>
+
+<!-- ─── CONTEXT MENU ─── -->
+<div id="contextMenu">
+  <div class="ctx-item" onclick="addCardAt(ctxX,ctxY)">➕ New Card Here</div>
+  <div class="ctx-item" onclick="duplicateSelected()">📋 Duplicate</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="flipSelected()">🔄 Flip Card</div>
+  <div class="ctx-item" onclick="connectMode()">🔗 Connect Cards</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="selectAll()">☑ Select All</div>
+  <div class="ctx-item" onclick="deleteSelected()" style="color:#ff6b81">🗑 Delete Selected</div>
+</div>
+
+<!-- ─── HELP MODAL ─── -->
+<div class="modal-overlay" id="helpModal">
+  <div class="modal-box">
+    <h2>Storyline Organizer — Quick Guide</h2>
+    <p><strong>Storycards</strong></p>
+    <ul>
+      <li><strong>Add a card:</strong> Click <kbd>New Card</kbd> or press <kbd>N</kbd></li>
+      <li><strong>Flip a card:</strong> Click on it (toggles front ↔ back)</li>
+      <li><strong>Edit text:</strong> Click the title or notes area and type</li>
+      <li><strong>Move a card:</strong> Drag it around the canvas</li>
+      <li><strong>Resize:</strong> Drag the bottom-right corner handle</li>
+      <li><strong>Select:</strong> Click a card; hold <kbd>Shift</kbd> for multi-select</li>
+      <li><strong>Change colour:</strong> Select card(s), then pick a colour swatch</li>
+    </ul>
+    <p><strong>Connections</strong></p>
+    <ul>
+      <li>Click <kbd>Connect</kbd> or press <kbd>C</kbd> to enter connect mode</li>
+      <li>Drag from one card's anchor dot to another card's anchor</li>
+      <li>Hover a connection line and click to delete it</li>
+    </ul>
+    <p><strong>Navigation</strong></p>
+    <ul>
+      <li><strong>Pan:</strong> Click and drag on empty canvas</li>
+      <li><strong>Zoom:</strong> Scroll wheel, or <kbd>+</kbd> / <kbd>-</kbd></li>
+      <li><strong>Reset view:</strong> Press <kbd>Home</kbd> or click ⌂</li>
+    </ul>
+    <p><strong>Saving</strong></p>
+    <ul>
+      <li><kbd>Ctrl+S</kbd> saves to browser localStorage</li>
+      <li><kbd>Export</kbd> downloads a JSON file you can share</li>
+      <li><kbd>Load</kbd> imports a previously exported JSON file</li>
+    </ul>
+    <button class="modal-close" onclick="hideHelp()">Got it!</button>
+  </div>
+</div>
+
+<!-- ─── TOAST ─── -->
+<div id="toast"></div>
+
+<!-- ─── HIDDEN FILE INPUT ─── -->
+<input type="file" id="fileInput" accept=".json" style="display:none">
+
+<script>
+/* ═══════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════ */
+const CARD_COLORS = [
+  {name:'Purple',  hex:'#6c63ff'},
+  {name:'Teal',    hex:'#48cfad'},
+  {name:'Rose',    hex:'#ff6b81'},
+  {name:'Amber',   hex:'#ffc048'},
+  {name:'Sky',     hex:'#45aaf2'},
+  {name:'Lime',    hex:'#a3cb38'},
+  {name:'Coral',   hex:'#ff7f50'},
+  {name:'Slate',   hex:'#778ca3'},
+];
+
+let cards = [];          // {id,x,y,w,h,title,notes,color,flipped}
+let connections = [];    // {id,from,to,fromSide,toSide}
+let nextId = 1;
+let selectedIds = new Set();
+let scale = 1;
+let panX = 0, panY = 0;
+let activeColor = CARD_COLORS[0].hex;
+let isConnecting = false;
+let connStart = null;    // {cardId, side}
+let ctxX = 0, ctxY = 0;
+
+const canvas   = document.getElementById('canvas');
+const wrap     = document.getElementById('canvasWrap');
+const svgLayer = document.getElementById('svgLayer');
+const tempLine = document.getElementById('tempLine');
+const zoomLabel= document.getElementById('zoomLabel');
+
+/* ═══════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════ */
+(function init(){
+  buildColorPicker();
+  loadFromStorage();
+  renderAll();
+  updateTransform();
+  requestAnimationFrame(drawMinimap);
+
+  // auto-save every 30s
+  setInterval(()=>saveToStorage(),30000);
+})();
+
+/* ═══════════════════════════════════════════
+   COLOR PICKER
+   ═══════════════════════════════════════════ */
+function buildColorPicker(){
+  const row = document.getElementById('colorPicker');
+  CARD_COLORS.forEach(c=>{
+    const d = document.createElement('div');
+    d.className = 'color-swatch' + (c.hex===activeColor?' active':'');
+    d.style.background = c.hex;
+    d.title = c.name;
+    d.onclick = ()=>{
+      document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('active'));
+      d.classList.add('active');
+      activeColor = c.hex;
+      // apply to selected
+      if(selectedIds.size){
+        selectedIds.forEach(id=>{
+          const card = cards.find(c=>c.id===id);
+          if(card) card.color = activeColor;
+        });
+        renderAll();
+        toast('Colour updated');
+      }
+    };
+    row.appendChild(d);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   CARD CRUD
+   ═══════════════════════════════════════════ */
+function addCard(){
+  const vx = (-panX + wrap.clientWidth/2) / scale - 110;
+  const vy = (-panY + wrap.clientHeight/2) / scale - 80;
+  addCardAt(vx + (Math.random()-.5)*60, vy + (Math.random()-.5)*60);
+}
+
+function addCardAt(x,y){
+  const card = {
+    id: nextId++,
+    x: Math.round(x), y: Math.round(y),
+    w: 220, h: 160,
+    title: '', notes: '',
+    color: activeColor,
+    flipped: false
+  };
+  cards.push(card);
+  renderCard(card);
+  selectCard(card.id, false);
+  updateConnections();
+  drawMinimap();
+  toast('Card added');
+  hideCtx();
+}
+
+function removeCard(id){
+  connections = connections.filter(c=>c.from!==id && c.to!==id);
+  cards = cards.filter(c=>c.id!==id);
+  const el = document.getElementById('card-'+id);
+  if(el) el.remove();
+  selectedIds.delete(id);
+  renderConnections();
+  drawMinimap();
+}
+
+function duplicateSelected(){
+  hideCtx();
+  const ids = [...selectedIds];
+  if(!ids.length) return toast('Select a card first');
+  const newIds = new Map();
+  ids.forEach(id=>{
+    const src = cards.find(c=>c.id===id);
+    if(!src) return;
+    const dup = {...src, id:nextId++, x:src.x+30, y:src.y+30, flipped:false};
+    cards.push(dup);
+    newIds.set(id, dup.id);
+    renderCard(dup);
+  });
+  // duplicate connections between selected
+  connections.filter(c=>newIds.has(c.from)&&newIds.has(c.to)).forEach(c=>{
+    connections.push({...c, id:nextId++, from:newIds.get(c.from), to:newIds.get(c.to)});
+  });
+  selectedIds.clear();
+  newIds.forEach(nid=>selectedIds.add(nid));
+  highlightSelection();
+  renderConnections();
+  drawMinimap();
+  toast('Duplicated');
+}
+
+function deleteSelected(){
+  hideCtx();
+  if(!selectedIds.size) return toast('Nothing selected');
+  [...selectedIds].forEach(id=>removeCard(id));
+  toast('Deleted');
+}
+
+/* ═══════════════════════════════════════════
+   RENDER
+   ═══════════════════════════════════════════ */
+function renderAll(){
+  // clear cards
+  document.querySelectorAll('.storycard').forEach(e=>e.remove());
+  cards.forEach(c=>renderCard(c));
+  renderConnections();
+}
+
+function renderCard(c){
+  // remove if exists
+  const old = document.getElementById('card-'+c.id);
+  if(old) old.remove();
+
+  const el = document.createElement('div');
+  el.className = 'storycard' + (c.flipped?' flipped':'') + (selectedIds.has(c.id)?' selected':'');
+  el.id = 'card-'+c.id;
+  el.style.left = c.x+'px';
+  el.style.top  = c.y+'px';
+  el.style.width = c.w+'px';
+  el.style.height= c.h+'px';
+  el.dataset.id  = c.id;
+
+  const idx = cards.indexOf(c)+1;
+
+  el.innerHTML = `
+    <div class="card-index" style="background:${c.color}">${idx}</div>
+    <div class="conn-anchor top" data-side="top"></div>
+    <div class="conn-anchor bottom" data-side="bottom"></div>
+    <div class="conn-anchor left" data-side="left"></div>
+    <div class="conn-anchor right" data-side="right"></div>
+    <div class="card-inner">
+      <div class="card-face card-front">
+        <div class="card-header"><span>FRONT — Title / Message</span><div class="card-del" data-delid="${c.id}">✕</div></div>
+        <div class="card-title" contenteditable="true" data-placeholder="Click to add title…">${esc(c.title)}</div>
+        <div class="card-color-bar" style="background:${c.color}"></div>
+      </div>
+      <div class="card-face card-back">
+        <div class="card-header"><span>BACK — Notes / Details</span><div class="card-del" data-delid="${c.id}">✕</div></div>
+        <div class="card-notes" contenteditable="true" data-placeholder="Click to add notes…">${esc(c.notes)}</div>
+        <div class="card-color-bar" style="background:${c.color}"></div>
+      </div>
+    </div>
+    <div class="resize-handle"></div>
+  `;
+  canvas.appendChild(el);
+  bindCardEvents(el, c);
+}
+
+function esc(s){ return s.replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+/* ═══════════════════════════════════════════
+   CARD EVENTS
+   ═══════════════════════════════════════════ */
+function bindCardEvents(el, c){
+  const titleEl = el.querySelector('.card-title');
+  const notesEl = el.querySelector('.card-notes');
+  let isDragging = false, startX, startY, origX, origY;
+  let didDrag = false;
+  let isEditing = false;
+
+  // save text on input
+  titleEl.addEventListener('input', ()=>{ c.title = titleEl.innerText; });
+  notesEl.addEventListener('input', ()=>{ c.notes = notesEl.innerText; });
+
+  // track editing state
+  [titleEl, notesEl].forEach(ed=>{
+    ed.addEventListener('focus', ()=>{ isEditing = true; });
+    ed.addEventListener('blur',  ()=>{ isEditing = false; });
+    // prevent card drag when editing
+    ed.addEventListener('mousedown', e=>e.stopPropagation());
+  });
+
+  // delete button
+  el.querySelectorAll('.card-del').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      e.stopPropagation();
+      removeCard(c.id);
+    });
+  });
+
+  // connector anchors
+  el.querySelectorAll('.conn-anchor').forEach(anchor=>{
+    anchor.addEventListener('mousedown', e=>{
+      e.stopPropagation();
+      startConnection(c.id, anchor.dataset.side, e);
+    });
+  });
+
+  // resize handle
+  const resizeH = el.querySelector('.resize-handle');
+  resizeH.addEventListener('mousedown', e=>{
+    e.stopPropagation();
+    const startW = c.w, startH = c.h;
+    const mx = e.clientX, my = e.clientY;
+    const onMove = ev=>{
+      c.w = Math.max(160, startW + (ev.clientX-mx)/scale);
+      c.h = Math.max(100, startH + (ev.clientY-my)/scale);
+      el.style.width  = c.w+'px';
+      el.style.height = c.h+'px';
+      updateConnections();
+    };
+    const onUp = ()=>{ document.removeEventListener('mousemove',onMove); document.removeEventListener('mouseup',onUp); drawMinimap(); };
+    document.addEventListener('mousemove',onMove);
+    document.addEventListener('mouseup',onUp);
+  });
+
+  // drag / click / flip
+  el.addEventListener('mousedown', e=>{
+    if(isEditing) return;
+    if(e.target.closest('.conn-anchor') || e.target.closest('.resize-handle') || e.target.closest('.card-del')) return;
+    e.preventDefault();
+    isDragging = true; didDrag = false;
+    startX = e.clientX; startY = e.clientY;
+    origX = c.x; origY = c.y;
+    el.classList.add('dragging');
+
+    if(!e.shiftKey && !selectedIds.has(c.id)){
+      selectCard(c.id, false);
+    } else if(e.shiftKey){
+      toggleSelect(c.id);
+    }
+
+    const dragOffsets = new Map();
+    selectedIds.forEach(sid=>{
+      const sc = cards.find(cc=>cc.id===sid);
+      if(sc) dragOffsets.set(sid, {dx:sc.x - c.x, dy:sc.y - c.y});
+    });
+
+    const onMove = ev=>{
+      const dx = (ev.clientX - startX)/scale;
+      const dy = (ev.clientY - startY)/scale;
+      if(Math.abs(dx)>3||Math.abs(dy)>3) didDrag = true;
+      if(!didDrag) return;
+
+      c.x = Math.round(origX + dx);
+      c.y = Math.round(origY + dy);
+      el.style.left = c.x+'px';
+      el.style.top  = c.y+'px';
+
+      // move other selected cards
+      selectedIds.forEach(sid=>{
+        if(sid===c.id) return;
+        const sc = cards.find(cc=>cc.id===sid);
+        if(!sc) return;
+        const off = dragOffsets.get(sid);
+        sc.x = c.x + off.dx;
+        sc.y = c.y + off.dy;
+        const sel = document.getElementById('card-'+sid);
+        if(sel){ sel.style.left=sc.x+'px'; sel.style.top=sc.y+'px'; }
+      });
+      updateConnections();
+    };
+
+    const onUp = ()=>{
+      isDragging = false;
+      el.classList.remove('dragging');
+      document.removeEventListener('mousemove',onMove);
+      document.removeEventListener('mouseup',onUp);
+      drawMinimap();
+      if(!didDrag && !e.shiftKey){
+        // flip
+        c.flipped = !c.flipped;
+        el.classList.toggle('flipped', c.flipped);
+      }
+    };
+    document.addEventListener('mousemove',onMove);
+    document.addEventListener('mouseup',onUp);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   SELECTION
+   ═══════════════════════════════════════════ */
+function selectCard(id, multi){
+  if(!multi) selectedIds.clear();
+  selectedIds.add(id);
+  highlightSelection();
+}
+function toggleSelect(id){
+  if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
+  highlightSelection();
+}
+function highlightSelection(){
+  document.querySelectorAll('.storycard').forEach(el=>{
+    el.classList.toggle('selected', selectedIds.has(+el.dataset.id));
+  });
+}
+function selectAll(){
+  hideCtx();
+  cards.forEach(c=>selectedIds.add(c.id));
+  highlightSelection();
+}
+function flipSelected(){
+  hideCtx();
+  selectedIds.forEach(id=>{
+    const c = cards.find(cc=>cc.id===id);
+    if(!c) return;
+    c.flipped = !c.flipped;
+    const el = document.getElementById('card-'+id);
+    if(el) el.classList.toggle('flipped', c.flipped);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   CONNECTIONS
+   ═══════════════════════════════════════════ */
+function connectMode(){
+  isConnecting = !isConnecting;
+  document.getElementById('btnConnect').classList.toggle('primary', isConnecting);
+  wrap.style.cursor = isConnecting ? 'crosshair' : 'grab';
+  if(!isConnecting){ connStart=null; tempLine.style.display='none'; }
+  toast(isConnecting ? 'Connect mode ON — drag between anchor dots' : 'Connect mode OFF');
+}
+
+function startConnection(cardId, side, e){
+  if(!isConnecting) return;
+  connStart = {cardId, side};
+  const pos = anchorPos(cardId, side);
+  tempLine.setAttribute('x1', pos.x);
+  tempLine.setAttribute('y1', pos.y);
+  tempLine.setAttribute('x2', pos.x);
+  tempLine.setAttribute('y2', pos.y);
+  tempLine.style.display = 'block';
+
+  const onMove = ev=>{
+    const rect = wrap.getBoundingClientRect();
+    const mx = (ev.clientX - rect.left - panX) / scale;
+    const my = (ev.clientY - rect.top  - panY) / scale;
+    tempLine.setAttribute('x2', mx);
+    tempLine.setAttribute('y2', my);
+  };
+  const onUp = ev=>{
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+    tempLine.style.display = 'none';
+    // find target anchor
+    const target = document.elementFromPoint(ev.clientX, ev.clientY);
+    if(target && target.classList.contains('conn-anchor')){
+      const targetCard = +target.closest('.storycard').dataset.id;
+      const targetSide = target.dataset.side;
+      if(targetCard !== cardId){
+        // check duplicate
+        const exists = connections.some(c=>
+          (c.from===cardId && c.to===targetCard) || (c.from===targetCard && c.to===cardId)
+        );
+        if(!exists){
+          connections.push({id:nextId++, from:cardId, to:targetCard, fromSide:side, toSide:targetSide});
+          renderConnections();
+          toast('Connected!');
+        } else {
+          toast('Already connected');
+        }
+      }
+    }
+    connStart = null;
+  };
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
+
+function anchorPos(cardId, side){
+  const c = cards.find(cc=>cc.id===cardId);
+  if(!c) return {x:0,y:0};
+  switch(side){
+    case 'top':    return {x:c.x+c.w/2, y:c.y};
+    case 'bottom': return {x:c.x+c.w/2, y:c.y+c.h};
+    case 'left':   return {x:c.x,        y:c.y+c.h/2};
+    case 'right':  return {x:c.x+c.w,    y:c.y+c.h/2};
+  }
+}
+
+function renderConnections(){
+  // remove old lines
+  svgLayer.querySelectorAll('.conn-line').forEach(l=>l.remove());
+  connections.forEach(conn=>{
+    const p1 = anchorPos(conn.from, conn.fromSide);
+    const p2 = anchorPos(conn.to,   conn.toSide);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',p1.x); line.setAttribute('y1',p1.y);
+    line.setAttribute('x2',p2.x); line.setAttribute('y2',p2.y);
+    line.setAttribute('marker-end','url(#arrowHead)');
+    line.classList.add('conn-line');
+    line.dataset.connId = conn.id;
+    line.addEventListener('click', ()=>{
+      connections = connections.filter(c=>c.id!==conn.id);
+      renderConnections();
+      toast('Connection removed');
+    });
+    svgLayer.appendChild(line);
+  });
+}
+
+function updateConnections(){ renderConnections(); }
+
+/* ═══════════════════════════════════════════
+   PAN & ZOOM
+   ═══════════════════════════════════════════ */
+let isPanning = false, panStartX, panStartY, panOrigX, panOrigY;
+
+wrap.addEventListener('mousedown', e=>{
+  if(e.target===wrap || e.target===canvas || e.target.id==='gridBg'){
+    if(isConnecting) return;
+    isPanning = true;
+    panStartX = e.clientX; panStartY = e.clientY;
+    panOrigX = panX; panOrigY = panY;
+    wrap.classList.add('grabbing');
+    // deselect
+    selectedIds.clear();
+    highlightSelection();
+  }
+});
+document.addEventListener('mousemove', e=>{
+  if(!isPanning) return;
+  panX = panOrigX + (e.clientX - panStartX);
+  panY = panOrigY + (e.clientY - panStartY);
+  updateTransform();
+});
+document.addEventListener('mouseup', ()=>{
+  isPanning = false;
+  wrap.classList.remove('grabbing');
+  drawMinimap();
+});
+
+wrap.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? -0.08 : 0.08;
+  const newScale = Math.min(3, Math.max(0.2, scale + delta));
+  // zoom towards cursor
+  const rect = wrap.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  panX = mx - (mx - panX) * (newScale/scale);
+  panY = my - (my - panY) * (newScale/scale);
+  scale = newScale;
+  updateTransform();
+  drawMinimap();
+}, {passive:false});
+
+function zoomBy(d){
+  scale = Math.min(3, Math.max(0.2, scale + d));
+  updateTransform();
+  drawMinimap();
+}
+function resetView(){
+  scale=1; panX=0; panY=0;
+  updateTransform(); drawMinimap();
+}
+function updateTransform(){
+  canvas.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+  zoomLabel.textContent = Math.round(scale*100)+'%';
+}
+
+/* ═══════════════════════════════════════════
+   MINIMAP
+   ═══════════════════════════════════════════ */
+function drawMinimap(){
+  const mc = document.getElementById('minimapCanvas');
+  const ctx = mc.getContext('2d');
+  const mw = 180, mh = 120;
+  mc.width = mw; mc.height = mh;
+  ctx.clearRect(0,0,mw,mh);
+
+  if(!cards.length) return;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  cards.forEach(c=>{ minX=Math.min(minX,c.x); minY=Math.min(minY,c.y); maxX=Math.max(maxX,c.x+c.w); maxY=Math.max(maxY,c.y+c.h); });
+  const pad=100;
+  minX-=pad; minY-=pad; maxX+=pad; maxY+=pad;
+  const rw=maxX-minX, rh=maxY-minY;
+  const s = Math.min(mw/rw, mh/rh);
+
+  // connections
+  ctx.strokeStyle='rgba(108,99,255,.4)'; ctx.lineWidth=1;
+  connections.forEach(conn=>{
+    const p1=anchorPos(conn.from,conn.fromSide), p2=anchorPos(conn.to,conn.toSide);
+    ctx.beginPath();
+    ctx.moveTo((p1.x-minX)*s, (p1.y-minY)*s);
+    ctx.lineTo((p2.x-minX)*s, (p2.y-minY)*s);
+    ctx.stroke();
+  });
+  // cards
+  cards.forEach(c=>{
+    ctx.fillStyle = c.color+'88';
+    ctx.fillRect((c.x-minX)*s, (c.y-minY)*s, c.w*s, c.h*s);
+  });
+
+  // viewport rect
+  const vp = document.getElementById('minimapViewport');
+  const vpX = (-panX/scale - minX)*s;
+  const vpY = (-panY/scale - minY)*s;
+  const vpW = (wrap.clientWidth/scale)*s;
+  const vpH = (wrap.clientHeight/scale)*s;
+  vp.style.left   = vpX+'px';
+  vp.style.top    = vpY+'px';
+  vp.style.width  = vpW+'px';
+  vp.style.height = vpH+'px';
+}
+
+/* ═══════════════════════════════════════════
+   CONTEXT MENU
+   ═══════════════════════════════════════════ */
+wrap.addEventListener('contextmenu', e=>{
+  e.preventDefault();
+  const rect = wrap.getBoundingClientRect();
+  ctxX = (e.clientX - rect.left - panX) / scale;
+  ctxY = (e.clientY - rect.top  - panY) / scale;
+  const cm = document.getElementById('contextMenu');
+  cm.style.left = e.clientX+'px';
+  cm.style.top  = e.clientY+'px';
+  cm.style.display = 'block';
+});
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#contextMenu')) hideCtx();
+});
+function hideCtx(){ document.getElementById('contextMenu').style.display='none'; }
+
+/* ═══════════════════════════════════════════
+   KEYBOARD SHORTCUTS
+   ═══════════════════════════════════════════ */
+document.addEventListener('keydown', e=>{
+  // don't trigger shortcuts while editing text
+  if(e.target.isContentEditable) return;
+
+  if(e.key==='n'||e.key==='N') addCard();
+  if(e.key==='c'||e.key==='C') connectMode();
+  if(e.key==='Delete'||e.key==='Backspace') deleteSelected();
+  if(e.key==='a' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); selectAll(); }
+  if(e.key==='s' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); saveProject(); }
+  if(e.key==='o' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); loadProject(); }
+  if(e.key==='='||e.key==='+') zoomBy(.15);
+  if(e.key==='-') zoomBy(-.15);
+  if(e.key==='Home') resetView();
+  if(e.key==='Escape'){
+    if(isConnecting) connectMode();
+    selectedIds.clear(); highlightSelection();
+  }
+  if(e.key==='f'||e.key==='F') flipSelected();
+});
+
+/* ═══════════════════════════════════════════
+   SAVE / LOAD / EXPORT
+   ═══════════════════════════════════════════ */
+function getProjectData(){
+  // sync text from DOM
+  cards.forEach(c=>{
+    const el = document.getElementById('card-'+c.id);
+    if(!el) return;
+    c.title = el.querySelector('.card-title').innerText;
+    c.notes = el.querySelector('.card-notes').innerText;
+  });
+  return {cards, connections, nextId, panX, panY, scale};
+}
+
+function saveToStorage(){
+  localStorage.setItem('storyline_v1', JSON.stringify(getProjectData()));
+}
+function saveProject(){
+  saveToStorage();
+  toast('Saved to browser storage ✓');
+}
+
+function loadFromStorage(){
+  const raw = localStorage.getItem('storyline_v1');
+  if(!raw) return;
+  try{
+    const d = JSON.parse(raw);
+    cards = d.cards||[];
+    connections = d.connections||[];
+    nextId = d.nextId||1;
+    panX = d.panX||0; panY = d.panY||0;
+    scale = d.scale||1;
+  }catch(e){}
+}
+
+function exportJSON(){
+  const data = getProjectData();
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'storyline-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  toast('Exported JSON ✓');
+}
+
+function loadProject(){
+  document.getElementById('fileInput').click();
+}
+document.getElementById('fileInput').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    try{
+      const d = JSON.parse(ev.target.result);
+      cards = d.cards||[];
+      connections = d.connections||[];
+      nextId = d.nextId||1;
+      panX = d.panX||0; panY = d.panY||0;
+      scale = d.scale||1;
+      renderAll();
+      updateTransform();
+      drawMinimap();
+      toast('Project loaded ✓');
+    }catch(err){ toast('Invalid file'); }
+  };
+  reader.readAsText(file);
+  e.target.value='';
+});
+
+/* ═══════════════════════════════════════════
+   HELP / TOAST
+   ═══════════════════════════════════════════ */
+function showHelp(){ document.getElementById('helpModal').classList.add('show'); }
+function hideHelp(){ document.getElementById('helpModal').classList.remove('show'); }
+document.getElementById('helpModal').addEventListener('click', e=>{
+  if(e.target===document.getElementById('helpModal')) hideHelp();
+});
+
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
+}
+</script>
+</body>
+</html>
